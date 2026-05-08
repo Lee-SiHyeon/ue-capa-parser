@@ -1,0 +1,23 @@
+[project]
+name = "ue-capa-parser"
+version = "0.1.0"
+description = "UE Capability Parser — decode UE-NR/EUTRA/MRDC-Capability from QXDM logs, Wireshark, and more"
+requires-python = ">=3.10"
+dependencies = [
+    "pycrate>=0.7",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.100", "uvicorn"]
+dev = ["pytest>=7", "ruff"]
+
+[project.scripts]
+uecap = "src.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from src.models.capabilities import Capabilities
 from src.models.enums import LogType
-from src.importers import BaseImporter, register_importer
+from .registry import BaseImporter, register_importer
 
 logger = logging.getLogger(__name__)
 
@@ -40,18 +40,18 @@ def parse_qxdm_log_header(data: bytes, offset: int = 0) -> DiagLogPacket | None:
     """Parse a single QXDM log packet header.
 
     Qualcomm log packet structure (little-endian):
-      - log_code: uint16 (lower 12 bits = code, upper 4 bits = reserved)
+      - log_code: uint16 (full 16-bit Qualcomm log code)
       - length:   uint16 (total payload length after this field)
       - timestamp: uint64 (optional, depends on source)
     """
     if len(data) - offset < QXDM_HEADER_SIZE:
         return None
 
-    log_code_raw = struct.unpack_from("<H", data, offset)[0]
-    log_code = log_code_raw & 0x0FFF  # Lower 12 bits
-    length = struct.unpack_from("<H", data, offset + 2)[0]
+    log_code_raw = int(struct.unpack_from("<H", data, offset)[0])
+    log_code = log_code_raw
+    length = int(struct.unpack_from("<H", data, offset + 2)[0])
     ts_bytes = data[offset + 4: offset + QXDM_HEADER_SIZE]
-    timestamp = struct.unpack_from("<Q", ts_bytes, 0)[0] if len(ts_bytes) == 8 else None
+    timestamp = int(struct.unpack_from("<Q", ts_bytes, 0)[0]) if len(ts_bytes) == 8 else None
 
     payload_start = offset + QXDM_HEADER_SIZE
     payload_end = payload_start + length
@@ -72,7 +72,7 @@ def parse_qxdm_log_header(data: bytes, offset: int = 0) -> DiagLogPacket | None:
 
 def extract_packets_from_binary(data: bytes) -> list[DiagLogPacket]:
     """Extract all QXDM log packets from binary data."""
-    packets = []
+    packets: list[DiagLogPacket] = []
     offset = 0
     while offset < len(data) - QXDM_HEADER_SIZE:
         pkt = parse_qxdm_log_header(data, offset)
@@ -93,7 +93,7 @@ def extract_packets_from_hexdump(text: str) -> list[DiagLogPacket]:
     """
     # Strip common formatting
     lines = text.strip().splitlines()
-    hex_chars = []
+    hex_chars: list[str] = []
     for line in lines:
         # Remove address prefixes like "0000: "
         if ":" in line and len(line.split(":")[0]) <= 8:
@@ -130,9 +130,14 @@ class Import0xB0CD(BaseImporter):
                 return any(p.log_code == LOG_CODE_LTE_CA for p in packets)
             except Exception:
                 return False
-        return False
+        try:
+            packets = extract_packets_from_binary(raw_input)
+            return any(p.log_code == LOG_CODE_LTE_CA for p in packets)
+        except Exception:
+            return False
 
     def parse(self, raw_input: str | bytes, filename: str = "") -> Capabilities:
+        _ = filename
         if isinstance(raw_input, str):
             packets = extract_packets_from_hexdump(raw_input)
         else:
@@ -172,9 +177,14 @@ class Import0xB826(BaseImporter):
                 return any(p.log_code == LOG_CODE_NR_CA for p in packets)
             except Exception:
                 return False
-        return False
+        try:
+            packets = extract_packets_from_binary(raw_input)
+            return any(p.log_code == LOG_CODE_NR_CA for p in packets)
+        except Exception:
+            return False
 
     def parse(self, raw_input: str | bytes, filename: str = "") -> Capabilities:
+        _ = filename
         if isinstance(raw_input, str):
             packets = extract_packets_from_hexdump(raw_input)
         else:

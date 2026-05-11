@@ -1,21 +1,72 @@
+# pyright: reportUnusedCallResult=false, reportAny=false
 """CLI entry point for UE Capability Parser."""
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
+
+from src.models.capabilities import Capabilities, MultiCapabilities
+from src.models.enums import LogType
 
 # Ensure project root is on sys.path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
+_BINARY_EXTENSIONS = {".hdf", ".bin", ".dlf", ".qmdl", ".sdm"}
+
+
+def _read_input(input_path: str | None) -> str | bytes:
+    """Read text inputs as str and binary capture files as bytes."""
+    if input_path == "-" or input_path is None:
+        if sys.stdin.isatty():
+            print("Reading from stdin. Paste input and press Ctrl+D (or Ctrl+Z on Windows):")
+        return sys.stdin.read()
+
+    path = Path(input_path)
+    if not path.exists():
+        raise FileNotFoundError(f"file not found: {path}")
+
+    if path.suffix.lower() in _BINARY_EXTENSIONS:
+        return path.read_bytes()
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _parse_by_cli_type(raw: str | bytes, input_type: str, filename: str):
+    """Dispatch CLI type selections to the appropriate importer path."""
+    from src.importers import auto_detect_and_parse, parse_qxdm_input, parse_with_type
+
+    if input_type == "auto":
+        return auto_detect_and_parse(raw, filename=filename)
+    if input_type == "qxdm":
+        return parse_qxdm_input(raw, filename=filename)
+
+    type_map = {
+        "hex": LogType.H,
+        "0xb0cd": LogType.QLTE,
+        "0xb826": LogType.QNR,
+        "wireshark": LogType.W,
+        "qcat": LogType.QC,
+        "tems": LogType.T,
+        "amarisoft": LogType.A,
+        "nsg": LogType.N,
+        "osix": LogType.O,
+    }
+    return parse_with_type(type_map[input_type], raw, filename=filename)
+
+
+def _primary_capability(result: Capabilities | MultiCapabilities) -> Capabilities:
+    """Return the first capability object from parse results."""
+    if isinstance(result, MultiCapabilities):
+        return result.capabilities_list[0]
+    return result
+
 
 def main():
     parser = argparse.ArgumentParser(
         prog="uecap",
-        description="UE Capability Parser — decode UE capability from QXDM logs, Wireshark, hex dumps, and more",
+        description="UE Capability Parser - decode UE capability from QXDM logs, Wireshark, hex dumps, and more",
     )
     parser.add_argument(
         "input",
@@ -72,32 +123,23 @@ def main():
 
     args = parser.parse_args()
 
-    # Read input
-    if args.input == "-" or args.input is None:
-        if sys.stdin.isatty():
-            print("Reading from stdin. Paste input and press Ctrl+D (or Ctrl+Z on Windows):")
-        raw = sys.stdin.read()
-    else:
-        path = Path(args.input)
-        if not path.exists():
-            print(f"Error: file not found: {path}", file=sys.stderr)
-            sys.exit(1)
-        raw = path.read_text(encoding="utf-8", errors="replace")
-
     # Import and parse
-    from src.importers import auto_detect_and_parse
     from src.filters.combo_filter import ComboFilter
     from src.renderers.terminal import render_terminal
     from src.renderers.json_renderer import to_json
     from src.renderers.csv_renderer import combos_to_csv
 
     try:
-        result = auto_detect_and_parse(raw, filename=args.input or "")
-    except ValueError as e:
+        raw = _read_input(args.input)
+        result = _parse_by_cli_type(raw, args.type, args.input or "")
+    except FileNotFoundError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    cap = result.capabilities_list[0] if hasattr(result, "capabilities_list") else result
+    cap = _primary_capability(result)
 
     # Apply filters
     cf = ComboFilter(cap)

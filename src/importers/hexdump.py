@@ -10,7 +10,7 @@ import logging
 import re
 
 from src.decoders.asn1_pycrate import decode_eutra_capability, decode_nr_capability, decode_mrdc_capability
-from src.importers import BaseImporter, register_importer
+from .registry import BaseImporter, register_importer
 from src.models.capabilities import Capabilities
 from src.models.enums import LogType
 

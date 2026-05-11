@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import re
 
-from src.importers import BaseImporter, register_importer
+from .registry import BaseImporter, register_importer
 from src.models.capabilities import Capabilities
 from src.models.enums import LogType
 

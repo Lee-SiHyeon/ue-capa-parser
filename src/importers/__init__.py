@@ -1,76 +1,33 @@
-"""Importer Protocol base and registry."""
+# pyright: reportUnusedCallResult=false
+"""Importer registry exports and built-in importer registration."""
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Union
+from importlib import import_module
 
-from src.models.capabilities import Capabilities, MultiCapabilities
-from src.models.enums import LogType
+from .registry import (
+    BaseImporter,
+    RawCapabilityContainer,
+    auto_detect_and_parse,
+    get_importers,
+    parse_qxdm_input,
+    parse_with_type,
+    register_importer,
+)
 
+for _module_name in (
+    ".hdf_quts",
+    ".qxdm",
+    ".capability_info",
+    ".hexdump",
+):
+    _ = import_module(_module_name, __name__)
 
-@dataclass
-class RawCapabilityContainer:
-    """Raw extracted capability blob before ASN.1 decoding."""
-    payload: bytes              # Raw UPER-encoded ASN.1 bytes
-    rat: str                    # "EUTRA", "NR", or "EUTRA-NR"
-    source: str                 # Human-readable source description
-    log_type: LogType = LogType.INVALID
-    metadata: dict | None = None
-
-
-class BaseImporter(ABC):
-    """Abstract base for all input format importers."""
-
-    @property
-    @abstractmethod
-    def log_type(self) -> LogType:
-        """The log type this importer handles."""
-
-    @abstractmethod
-    def can_handle(self, raw_input: str | bytes, filename: str = "") -> bool:
-        """Return True if this importer can parse the given input."""
-
-    @abstractmethod
-    def parse(self, raw_input: str | bytes, filename: str = "") -> Capabilities:
-        """Parse input and return a Capabilities object."""
-
-    def parse_multi(self, raw_input: str | bytes, filename: str = "") -> MultiCapabilities:
-        """Parse input that may contain multiple capabilities."""
-        return MultiCapabilities(capabilities_list=[self.parse(raw_input, filename)])
-
-
-# Global importer registry
-_IMPORTERS: list[BaseImporter] = []
-
-
-def register_importer(importer: BaseImporter) -> None:
-    _IMPORTERS.append(importer)
-
-
-def get_importers() -> list[BaseImporter]:
-    return list(_IMPORTERS)
-
-
-def auto_detect_and_parse(
-    raw_input: str | bytes,
-    filename: str = "",
-) -> Capabilities | MultiCapabilities:
-    """Try all registered importers and return the first successful parse."""
-    for importer in _IMPORTERS:
-        if importer.can_handle(raw_input, filename):
-            return importer.parse_multi(raw_input, filename)
-    raise ValueError("No importer could handle the given input")
-
-
-def parse_with_type(
-    log_type: LogType,
-    raw_input: str | bytes,
-    filename: str = "",
-) -> Capabilities | MultiCapabilities:
-    """Parse with a specific importer identified by log type."""
-    for importer in _IMPORTERS:
-        if importer.log_type == log_type:
-            return importer.parse_multi(raw_input, filename)
-    raise ValueError(f"No importer registered for log type: {log_type}")
+__all__ = [
+    "BaseImporter",
+    "RawCapabilityContainer",
+    "auto_detect_and_parse",
+    "get_importers",
+    "parse_qxdm_input",
+    "parse_with_type",
+    "register_importer",
+]
